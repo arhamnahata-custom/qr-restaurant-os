@@ -652,3 +652,34 @@ def clear_completed_orders(slug: str, db: Session = Depends(get_db)):
         db.commit()
 
     return {"deleted": len(done_ids)}
+    
+
+ALLOW_DEMO_PAYMENT = os.getenv("ALLOW_DEMO_PAYMENT", "true").lower() == "true"
+
+
+@app.post("/r/{slug}/orders/{order_id}/demo-pay")
+def demo_pay_order(slug: str, order_id: int, db: Session = Depends(get_db)):
+    if not ALLOW_DEMO_PAYMENT:
+        raise HTTPException(403, "Demo payments are disabled")
+
+    restaurant = db.query(Restaurant).filter_by(slug=slug).first()
+    if not restaurant:
+        raise HTTPException(404, "Restaurant not found")
+
+    order = db.query(Order).filter_by(
+        id=order_id,
+        restaurant_id=restaurant.id
+    ).first()
+    if not order:
+        raise HTTPException(404, "Order not found")
+
+    order.payment_status = "paid"
+    order.bill_requested = False
+    db.commit()
+
+    return {
+        "message": "Payment successful",
+        "order_id": order.id,
+        "payment_status": "paid",
+        "bill_requested": False
+    }

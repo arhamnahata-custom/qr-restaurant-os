@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import "./App.css";
 
 const API = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000`;
 const RESTAURANT = "demo-cafe";
+const UPI_ID = import.meta.env.VITE_UPI_ID || "urbanbites@upi";
 const params = new URLSearchParams(window.location.search);
 const parsedTable = Number.parseInt(params.get("table") || "", 10);
 const TABLE = Number.isInteger(parsedTable) && parsedTable > 0 ? parsedTable : 1;
@@ -18,6 +20,8 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [placing, setPlacing] = useState(false);
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [activeOrder, setActiveOrder] = useState(() => {
   try {
     const saved = localStorage.getItem(ORDER_STORAGE_KEY);
@@ -176,6 +180,25 @@ if (!res.ok) return;
       setActiveOrder(prev => (prev ? { ...prev, bill_requested: true } : prev));
     } catch {
       alert("Could not request bill. Please try again.");
+    }
+  }
+  async function handleDemoPay() {
+    if (!activeOrder) return;
+    setPaying(true);
+    try {
+      const res = await fetch(
+        `${API}/r/${RESTAURANT}/orders/${activeOrder.order_id}/demo-pay`,
+        { method: "POST" }
+      );
+      if (!res.ok) throw new Error("Payment failed");
+      setActiveOrder(prev =>
+        prev ? { ...prev, payment_status: "paid", bill_requested: false } : prev
+      );
+      setShowPayModal(false);
+    } catch {
+      alert("Payment failed. Please try again.");
+    } finally {
+      setPaying(false);
     }
   }
 
@@ -386,18 +409,74 @@ if (!res.ok) return;
                 </strong>
               </span>
 
-              {activeOrder.status !== "cancelled" &&
-                activeOrder.payment_status !== "paid" &&
-                (activeOrder.bill_requested ? (
-                  <span>🧾 Bill requested — staff will be right with you.</span>
-                ) : (
-                  <button onClick={requestBill}>🧾 Request Bill</button>
-                ))}
+                            {activeOrder.status !== "cancelled" &&
+                activeOrder.payment_status !== "paid" && (
+                  <>
+                    <button onClick={() => setShowPayModal(true)}>
+                      💳 Pay Online (UPI)
+                    </button>
+                    {activeOrder.bill_requested ? (
+                      <span>🧾 Bill requested — staff will be right with you.</span>
+                    ) : (
+                      <button onClick={requestBill}>🧾 Request Bill</button>
+                    )}
+                  </>
+                )}
             </div>
           </section>
         )}
       </main>
-
+            {showPayModal && activeOrder && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.6)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+            zIndex: 1000
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              color: "#111",
+              borderRadius: 12,
+              padding: 24,
+              maxWidth: 340,
+              width: "100%",
+              textAlign: "center"
+            }}
+          >
+            <h2 style={{ marginTop: 0 }}>Pay ₹{activeOrder.total}</h2>
+            <p style={{ marginBottom: 12 }}>
+              Order #{activeOrder.order_id} • Table {activeOrder.table}
+            </p>
+            <div style={{ background: "#fff", padding: 10, display: "inline-block" }}>
+              <QRCodeSVG
+                value={`upi://pay?pa=${UPI_ID}&pn=Urban%20Bites&am=${activeOrder.total}&cu=INR`}
+                size={170}
+              />
+            </div>
+            <p style={{ fontSize: 13, margin: "10px 0" }}>
+              Scan with any UPI app or{" "}
+              <a
+                href={`upi://pay?pa=${UPI_ID}&pn=Urban%20Bites&am=${activeOrder.total}&cu=INR`}
+              >
+                Open UPI App
+              </a>
+            </p>
+            <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+              <button onClick={handleDemoPay} disabled={paying}>
+                {paying ? "Confirming..." : "✓ Confirm Payment (Demo)"}
+              </button>
+              <button onClick={() => setShowPayModal(false)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
       <footer>
         <h3>Urban Bites 🍽️</h3>
         <p>Thank you for dining with us!</p>
