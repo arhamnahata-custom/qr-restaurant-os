@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import (
     create_engine, Column, Integer, String,
-    Float, Boolean, ForeignKey, Text, text
+    Float, Boolean, ForeignKey, Text, text, inspect
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from pydantic import BaseModel, Field
@@ -13,11 +13,13 @@ from contextlib import asynccontextmanager
 
 # ---------------- DATABASE ----------------
 
-DATABASE_URL = "sqlite:///./restaurant.db"
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./restaurant.db")
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False}
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 )
 
 SessionLocal = sessionmaker(
@@ -181,19 +183,14 @@ def seed_database():
 
 # ---------------- APPLICATION ----------------
 def migrate_database():
-    with engine.connect() as conn:
-        cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(orders)")).fetchall()
-        }
-        if "payment_status" not in cols:
+    inspector = inspect(engine)
+    order_cols = {col["name"] for col in inspector.get_columns("orders")}
+    menu_cols = {col["name"] for col in inspector.get_columns("menu_items")}
+    with engine.begin() as conn:
+        if "payment_status" not in order_cols:
             conn.execute(text("ALTER TABLE orders ADD COLUMN payment_status VARCHAR DEFAULT 'unpaid'"))
-        if "bill_requested" not in cols:
-            conn.execute(text("ALTER TABLE orders ADD COLUMN bill_requested BOOLEAN DEFAULT 0"))
-        menu_cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(menu_items)")).fetchall()
-        }
+        if "bill_requested" not in order_cols:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN bill_requested BOOLEAN DEFAULT FALSE"))
         if "image_url" not in menu_cols:
             conn.execute(text("ALTER TABLE menu_items ADD COLUMN image_url TEXT DEFAULT ''"))
         conn.commit()
