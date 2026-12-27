@@ -1,0 +1,6 @@
+name = "qr-restaurant-os-api"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+
+[vars]
+ALLOW_DEMO_PAYMENT = "true"
